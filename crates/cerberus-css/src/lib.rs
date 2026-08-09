@@ -753,18 +753,81 @@ fn is_iacvt(v: &str) -> bool {
     t.contains(IACVT) || t.eq_ignore_ascii_case("initial")
 }
 
+/// Ceiling on the total bytes one value's `var()` expansion may produce, across
+/// the whole recursion. Real property values are well under a kilobyte; this is
+/// orders of magnitude of headroom while still bounding a hostile sheet.
+const VAR_EXPANSION_MAX_BYTES: usize = 64 * 1024;
+
+/// Ceiling on the number of `var()` references resolved while expanding one
+/// value. A value that references the same variable twice per nesting level
+/// expands 2^depth references, so without this cap the depth guard alone
+/// admits exponential work ("billion laughs").
+const VAR_EXPANSION_MAX_SUBSTITUTIONS: usize = 4096;
+
+/// Shared work budget threaded through one top-level `var()` expansion, so the
+/// total output size and substitution count are bounded — not just the
+/// recursion depth (which caps the stack, not the exponential width of a
+/// branching custom-property chain).
+struct VarBudget {
+    bytes: usize,
+    substitutions: usize,
+}
+
+impl VarBudget {
+    fn new() -> Self {
+        VarBudget {
+            bytes: VAR_EXPANSION_MAX_BYTES,
+            substitutions: VAR_EXPANSION_MAX_SUBSTITUTIONS,
+        }
+    }
+
+    /// Deduct `n` output bytes; false once the budget is exhausted.
+    fn charge_bytes(&mut self, n: usize) -> bool {
+        if n > self.bytes {
+            self.bytes = 0;
+            return false;
+        }
+        self.bytes -= n;
+        true
+    }
+
+    /// Deduct one `var()` substitution; false once the budget is exhausted.
+    fn charge_substitution(&mut self) -> bool {
+        if self.substitutions == 0 {
+            return false;
+        }
+        self.substitutions -= 1;
+        true
+    }
+}
+
 /// Replace every `var(--name[, fallback])` in `input` with the custom property's
 /// value (resolved recursively, since a custom property may itself reference
 /// others). An undefined/`initial` property with no fallback yields the
 /// guaranteed-invalid value ([`IACVT`]); a resolved value that turns out invalid
-/// makes the reference take its fallback. Guarded against cycles and depth.
+/// makes the reference take its fallback. Guarded against cycles, depth, and
+/// total expansion work (an exhausted budget yields [`IACVT`] so the
+/// declaration is dropped, same as an over-deep chain).
 fn substitute_vars(input: &str, vars: &Vars, depth: usize) -> String {
+    let mut budget = VarBudget::new();
+    substitute_vars_budgeted(input, vars, depth, &mut budget)
+}
+
+fn substitute_vars_budgeted(
+    input: &str,
+    vars: &Vars,
+    depth: usize,
+    budget: &mut VarBudget,
+) -> String {
     if depth > 32 {
-        return String::new();
+        return IACVT.to_string();
     }
     let mut out = String::new();
     let mut rest = input;
     while let Some(pos) = rest.find("var(") {
+        if !budget.charge_substitution() || !budget.charge_bytes(pos) {
+            return IACVT.to_string();
+        }
         out.push_str(&rest[..pos]);
         let after = &rest[pos + 4..];
         let Some((inner, tail)) = take_group(after) else {
@@ -779,7 +842,7 @@ fn substitute_vars(input: &str, vars: &Vars, depth: usize) -> String {
         let resolved: Option<String> = match vars.get(&key) {
             Some(v) if is_iacvt(v) => None,
             Some(v) => {
-                let r = substitute_vars(v, vars, depth + 1);
+                let r = substitute_vars_budgeted(v, vars, depth + 1, budget);
                 if r.contains(IACVT) {
                     None
                 } else {
@@ -794,7 +857,7 @@ fn substitute_vars(input: &str, vars: &Vars, depth: usize) -> String {
             // propagate the guaranteed-invalid value up.
             None => match fallback {
                 Some(fb) => {
-                    let r = substitute_vars(fb.trim(), vars, depth + 1);
+                    let r = substitute_vars_budgeted(fb.trim(), vars, depth + 1, budget);
                     if r.contains(IACVT) {
                         IACVT.to_string()
                     } else {
@@ -806,6 +869,9 @@ fn substitute_vars(input: &str, vars: &Vars, depth: usize) -> String {
         };
         out.push_str(replacement.trim());
         rest = tail;
+    }
+    if !budget.charge_bytes(rest.len()) {
+        return IACVT.to_string();
     }
     out.push_str(rest);
     out
@@ -3877,6 +3943,26 @@ mod tests {
         let html = "<html><head><style>:root{--a:var(--b);--b:var(--a)} p{color:var(--a)}\
                     </style></head><body><p>x</p></body></html>";
         let dom = CssEngine::new().style(&parse_html(html));
+        assert_eq!(first(&dom.root, "p").unwrap().style.color, Color::BLACK);
+    }
+
+    #[test]
+    fn var_exponential_expansion_is_bounded() {
+        // "Billion laughs" via custom properties: each variable references the
+        // next one twice, so full expansion is 2^30 leaf copies. The expansion
+        // budget must abort well before that and drop the declaration (keeping
+        // the prior cascade value) instead of hanging or exhausting memory.
+        let mut sheet = String::from(":root{");
+        for i in 0..30 {
+            sheet.push_str(&format!("--v{i}:var(--v{}) var(--v{});", i + 1, i + 1));
+        }
+        sheet.push_str("--v30:#ff0000}");
+        let html = format!(
+            "<html><head><style>{sheet} p{{color:var(--v0)}}</style></head>\
+             <body><p>x</p></body></html>"
+        );
+        let dom = CssEngine::new().style(&parse_html(&html));
+        // Declaration dropped: color stays at its initial value.
         assert_eq!(first(&dom.root, "p").unwrap().style.color, Color::BLACK);
     }
 
