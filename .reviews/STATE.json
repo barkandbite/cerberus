@@ -3,7 +3,14 @@
   "repo": "barkandbite/cerberus",
   "reviewer": "fleet-worker",
   "focus_band": "Full codebase pass: stale-issue reconciliation + under-audited-crate sweep + targeted fixes",
-  "categories_swept": ["P0 Security", "P1 Performance", "P2 Structure & maintainability", "P3 Architecture", "P4 UX", "stale PR/issue reconciliation"],
+  "categories_swept": [
+    "P0 Security",
+    "P1 Performance",
+    "P2 Structure & maintainability",
+    "P3 Architecture",
+    "P4 UX",
+    "stale PR/issue reconciliation"
+  ],
   "corpus": {
     "open_issues_seen": 56,
     "closed_issues_seen": 8,
@@ -15,7 +22,7 @@
       "disposition": "NEW",
       "severity": "critical",
       "category": "Security",
-      "title": "QuickJS runtime has no memory limit, interrupt handler, or stack cap — a single script can hang or OOM the entire browser",
+      "title": "QuickJS runtime has no memory limit, interrupt handler, or stack cap \u2014 a single script can hang or OOM the entire browser",
       "primary_file": "crates/cerberus-js-quickjs/src/lib.rs",
       "fingerprint": "cerberus|crates/cerberus-js-quickjs/src/lib.rs|quickjs-no-runtime-limits"
     },
@@ -24,7 +31,7 @@
       "disposition": "NEW",
       "severity": "high",
       "category": "Architecture",
-      "title": "Mirror-group windows never get the farbling prologue — identities are trivially correlatable in mirror mode",
+      "title": "Mirror-group windows never get the farbling prologue \u2014 identities are trivially correlatable in mirror mode",
       "primary_file": "crates/cerberus-mirror/src/group.rs",
       "fingerprint": "cerberus|crates/cerberus-mirror/src/group.rs|mirror-no-farbling-injection"
     },
@@ -42,34 +49,73 @@
       "disposition": "NEW",
       "severity": "low",
       "category": "maintainability",
-      "title": "Consent rule serialization has no escaping — a whitespace-containing site/host corrupts the persisted rule format",
+      "title": "Consent rule serialization has no escaping \u2014 a whitespace-containing site/host corrupts the persisted rule format",
       "primary_file": "crates/cerberus-consent/src/lib.rs",
       "fingerprint": "cerberus|crates/cerberus-consent/src/lib.rs|consent-rule-serialize-no-escaping"
     }
   ],
   "fixed_this_run": [
-    { "issue": 62, "summary": "combine_pos same-axis keyword pairs now return None instead of misparsing to a bogus 2-D point" },
-    { "issue": 35, "summary": "select_srcset now tokenizes per the WHATWG srcset grammar; commas inside candidate URLs no longer shear candidates" },
-    { "issue": 37, "summary": "background shorthand now resets background-position/background-size to their initial values before applying parsed geometry" },
-    { "issue": 17, "summary": "ProfileFillProvider's decrypted profile map is now clearable, and MirrorShell::lock_vault() clears it together with locking the underlying vault, so no live structure holds decrypted secrets past a lock" },
-    { "issue": 30, "summary": "vault_input and the CLI passphrase String are now actually zeroize()d (not just .clear()ed) on every reset path" }
+    {
+      "issue": 62,
+      "summary": "combine_pos same-axis keyword pairs now return None instead of misparsing to a bogus 2-D point"
+    },
+    {
+      "issue": 35,
+      "summary": "select_srcset now tokenizes per the WHATWG srcset grammar; commas inside candidate URLs no longer shear candidates"
+    },
+    {
+      "issue": 37,
+      "summary": "background shorthand now resets background-position/background-size to their initial values before applying parsed geometry"
+    },
+    {
+      "issue": 17,
+      "summary": "ProfileFillProvider's decrypted profile map is now clearable, and MirrorShell::lock_vault() clears it together with locking the underlying vault, so no live structure holds decrypted secrets past a lock"
+    },
+    {
+      "issue": 30,
+      "summary": "vault_input and the CLI passphrase String are now actually zeroize()d (not just .clear()ed) on every reset path"
+    }
   ],
   "closed_stale": [
-    { "issue": 9, "reason": "CSPRNG fail-closed fix (abc9360) already on main; fallback removed" },
-    { "issue": 12, "reason": "origin-bound autofill fix (abc9360) already on main" },
-    { "issue": 13, "reason": "HTTP response size cap (22e5465) already on main" },
-    { "issue": 15, "reason": "atomic_write unique-tmp-name fix (abc9360) already on main" }
+    {
+      "issue": 9,
+      "reason": "CSPRNG fail-closed fix (abc9360) already on main; fallback removed"
+    },
+    {
+      "issue": 12,
+      "reason": "origin-bound autofill fix (abc9360) already on main"
+    },
+    {
+      "issue": 13,
+      "reason": "HTTP response size cap (22e5465) already on main"
+    },
+    {
+      "issue": 15,
+      "reason": "atomic_write unique-tmp-name fix (abc9360) already on main"
+    }
   ],
   "stale_prs_reconciled": [
-    { "pr": 33, "action": "closed", "reason": "head commit is an ancestor of PR #53's branch; fully superseded, no changes lost" },
-    { "pr": 63, "action": "merged", "reason": "bookkeeping-only (.reviews/STATE.json), zero code changes, no CI gate on this repo" },
-    { "pr": 53, "action": "left open", "reason": "large in-progress draft (17.7k+ additions, 129 files); out of scope for this pass, needs dedicated review" }
+    {
+      "pr": 33,
+      "action": "closed",
+      "reason": "head commit is an ancestor of PR #53's branch; fully superseded, no changes lost"
+    },
+    {
+      "pr": 63,
+      "action": "merged",
+      "reason": "bookkeeping-only (.reviews/STATE.json), zero code changes, no CI gate on this repo"
+    },
+    {
+      "pr": 53,
+      "action": "left open",
+      "reason": "large in-progress draft (17.7k+ additions, 129 files); out of scope for this pass, needs dedicated review"
+    }
   ],
   "duplicates_skipped": [
     "web-platform epic phases #40-#48 (roadmap, not bugs)",
     "#49 eTLD+1 OnceLock fail-open (distinct from #70's is_public_suffix precedence bug)",
     "#50 deeply nested HTML stack-overflow (distinct from #68's QuickJS runtime limits)",
-    "#29 vault passphrase env var (distinct egress-channel issue from #30's in-memory zeroize gap, left open — not in this session's fix scope)"
+    "#29 vault passphrase env var (distinct egress-channel issue from #30's in-memory zeroize gap, left open \u2014 not in this session's fix scope)"
   ],
   "no_findings_areas": [
     "cerberus-crypto / cerberus-crypto-rustcrypto: correct AEAD/KDF usage, proper zeroize + redacted Debug",
@@ -77,5 +123,30 @@
     "cerberus-js-dom JSON/storage/cookie shims: careful parsing, run-scoped, isolation holds for the single-window path",
     "cerberus-shell / cerberus-shell-winit / cerberus-headless / cerberus-sysmem: plumbing is sound, single Windows unsafe FFI is bounded and documented"
   ],
-  "overall_health": "Good and improving. This run reconciled 4 stale-but-fixed issues and 2 stale/superseded PRs, fixed 5 open low/medium correctness and secret-hygiene issues with tests, and surfaced one critical (JS sandboxing) and one high (mirror farbling gap) finding that should be prioritized next — both concrete, verified bugs rather than roadmap items."
+  "overall_health": "Good and improving. This run reconciled 4 stale-but-fixed issues and 2 stale/superseded PRs, fixed 5 open low/medium correctness and secret-hygiene issues with tests, and surfaced one critical (JS sandboxing) and one high (mirror farbling gap) finding that should be prioritized next \u2014 both concrete, verified bugs rather than roadmap items.",
+  "fix_runs": [
+    {
+      "run_date": "2026-08-09",
+      "agent": "daily-code-fix",
+      "pr": "https://github.com/barkandbite/cerberus/pull/240",
+      "dispositions": [
+        {
+          "id": "CERBERUS-20260804-001",
+          "issue": 237,
+          "status": "pr_open",
+          "commit": "aeaa738",
+          "note": "VarBudget (64KiB/4096 substitutions) threaded through substitute_vars; exhaustion and the depth cap now yield IACVT so the declaration drops. Option A per work order."
+        },
+        {
+          "id": "CERBERUS-20260802-006",
+          "issue": 210,
+          "status": "open",
+          "commit": null,
+          "note": "Left open deliberately: fix_complexity=involved (~10h, http1 keep-alive rewrite + keyed pool + DoH persistence across three crates, privacy-sensitive instance keying). Needs a dedicated run, not the tail of a batch."
+        }
+      ],
+      "verification_note": "New var_exponential_expansion_is_bounded test (30-level doubling chain, instant, declaration dropped); all 108 cerberus-css tests green; workspace builds clean under -D warnings. CI is manual-only and the change is platform-independent; no CI round spent.",
+      "left_open": "#232, #234, #235, #178 from the 2026-08-04 wave (per-run cap)."
+    }
+  ]
 }
