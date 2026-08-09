@@ -1,81 +1,50 @@
 {
-  "review_date": "2026-07-01",
+  "review_date": "2026-08-09",
   "repo": "barkandbite/cerberus",
   "reviewer": "fleet-worker",
-  "focus_band": "Full codebase pass: stale-issue reconciliation + under-audited-crate sweep + targeted fixes",
-  "categories_swept": ["P0 Security", "P1 Performance", "P2 Structure & maintainability", "P3 Architecture", "P4 UX", "stale PR/issue reconciliation"],
+  "focus_band": "P1 Performance & efficiency",
+  "categories_swept": ["P1 Performance & efficiency (deep-dive)", "P0 Security (run <url>/loopback/screenshot surface)", "P2 Structure & tests", "P3 Architecture", "P4 UX & observability"],
   "corpus": {
-    "open_issues_seen": 56,
-    "closed_issues_seen": 8,
-    "notes": "Verified 4 previously-open issues (#9 CSPRNG, #12 autofill origin binding, #13 HTTP body cap, #15 atomic_write race) were already fixed on main by commits abc9360/22e5465 but never closed; closed all four with evidence. Reconciled stale PRs: PR #33 was fully subsumed by PR #53 (confirmed via merge-base ancestor check) and closed; PR #63 (bookkeeping-only, this repo's prior review-state commit) was merged. New-issue sweep targeted crates the prior runs (#9-#62) covered less: cerberus-js-quickjs, cerberus-mirror, cerberus-consent, cerberus-identity, cerberus-crypto(-rustcrypto), cerberus-tls-rustls, cerberus-js-dom, cerberus-shell(-winit), cerberus-sysmem, cerberus-farbling, cerberus-dom, cerberus-types."
+    "open_issues_seen": 80,
+    "closed_since_2026_07_10": 0,
+    "notes": "Corpus grew substantially since the 2026-07-01 run: intervening review runs filed #151-#237 (a heavy P1/perf sweep) plus security #189/#190/#220/#237. Prior-run findings #68 (closed/fixed), #69/#70/#71 remain. Reconciliation leaned on the fact that the perf surface is already densely catalogued."
   },
+  "churn_reviewed": [
+    "PR #203 (a2b1c97): run <url>, is_loopback_http https-upgrade exemption, 8 MiB Windows PE stack via build.rs, Wine GUI screenshot tooling",
+    "v0.0.19 (81255fa): viewport-cull in rasterizer (paint_vspan), GUI subsystem release binary, win-test harness",
+    "v0.0.18 (47df395): MAX_TABLE_NESTING cap + table_depth; drain() test helper",
+    "v0.0.17 (150a385): negative z-index paints behind in-flow content"
+  ],
   "findings": [
     {
-      "issue": 68,
-      "disposition": "NEW",
-      "severity": "critical",
-      "category": "Security",
-      "title": "QuickJS runtime has no memory limit, interrupt handler, or stack cap — a single script can hang or OOM the entire browser",
-      "primary_file": "crates/cerberus-js-quickjs/src/lib.rs",
-      "fingerprint": "cerberus|crates/cerberus-js-quickjs/src/lib.rs|quickjs-no-runtime-limits"
-    },
-    {
-      "issue": 69,
+      "issue": 241,
       "disposition": "NEW",
       "severity": "high",
-      "category": "Architecture",
-      "title": "Mirror-group windows never get the farbling prologue — identities are trivially correlatable in mirror mode",
-      "primary_file": "crates/cerberus-mirror/src/group.rs",
-      "fingerprint": "cerberus|crates/cerberus-mirror/src/group.rs|mirror-no-farbling-injection"
-    },
-    {
-      "issue": 70,
-      "disposition": "NEW",
-      "severity": "medium",
-      "category": "maintainability",
-      "title": "is_public_suffix returns true for every single-label host (operator-precedence bug), breaking cookies on localhost/intranet names",
-      "primary_file": "crates/cerberus-consent/src/psl.rs",
-      "fingerprint": "cerberus|crates/cerberus-consent/src/psl.rs|is_public_suffix-precedence-bug"
-    },
-    {
-      "issue": 71,
-      "disposition": "NEW",
-      "severity": "low",
-      "category": "maintainability",
-      "title": "Consent rule serialization has no escaping — a whitespace-containing site/host corrupts the persisted rule format",
-      "primary_file": "crates/cerberus-consent/src/lib.rs",
-      "fingerprint": "cerberus|crates/cerberus-consent/src/lib.rs|consent-rule-serialize-no-escaping"
+      "category": "performance",
+      "title": "Same-head navigation never resets the JS realm's event-loop task queue — a previous page's setInterval/setTimeout survive into the next page (ghost timers + monotonic memory growth across navigations)",
+      "primary_file": "crates/cerberus-js-quickjs/src/lib.rs",
+      "root_cause": "SPEED_FIRST_PRELUDE's timer `tasks` queue is evaluated only in create_realm (once per head/engine); same-head navigation runs install_page (DOM reset only), never recreating the realm or clearing pending timers. Realm is torn down only on head switch (cerberus-identity:121).",
+      "fingerprint": "cerberus|crates/cerberus-js-quickjs/src/lib.rs|realm-host-state-not-reset-on-navigation"
     }
   ],
-  "fixed_this_run": [
-    { "issue": 62, "summary": "combine_pos same-axis keyword pairs now return None instead of misparsing to a bogus 2-D point" },
-    { "issue": 35, "summary": "select_srcset now tokenizes per the WHATWG srcset grammar; commas inside candidate URLs no longer shear candidates" },
-    { "issue": 37, "summary": "background shorthand now resets background-position/background-size to their initial values before applying parsed geometry" },
-    { "issue": 17, "summary": "ProfileFillProvider's decrypted profile map is now clearable, and MirrorShell::lock_vault() clears it together with locking the underlying vault, so no live structure holds decrypted secrets past a lock" },
-    { "issue": 30, "summary": "vault_input and the CLI passphrase String are now actually zeroize()d (not just .clear()ed) on every reset path" }
-  ],
-  "closed_stale": [
-    { "issue": 9, "reason": "CSPRNG fail-closed fix (abc9360) already on main; fallback removed" },
-    { "issue": 12, "reason": "origin-bound autofill fix (abc9360) already on main" },
-    { "issue": 13, "reason": "HTTP response size cap (22e5465) already on main" },
-    { "issue": 15, "reason": "atomic_write unique-tmp-name fix (abc9360) already on main" }
-  ],
-  "stale_prs_reconciled": [
-    { "pr": 33, "action": "closed", "reason": "head commit is an ancestor of PR #53's branch; fully superseded, no changes lost" },
-    { "pr": 63, "action": "merged", "reason": "bookkeeping-only (.reviews/STATE.json), zero code changes, no CI gate on this repo" },
-    { "pr": 53, "action": "left open", "reason": "large in-progress draft (17.7k+ additions, 129 files); out of scope for this pass, needs dedicated review" }
-  ],
   "duplicates_skipped": [
-    "web-platform epic phases #40-#48 (roadmap, not bugs)",
-    "#49 eTLD+1 OnceLock fail-open (distinct from #70's is_public_suffix precedence bug)",
-    "#50 deeply nested HTML stack-overflow (distinct from #68's QuickJS runtime limits)",
-    "#29 vault passphrase env var (distinct egress-channel issue from #30's in-memory zeroize gap, left open — not in this session's fix scope)"
+    { "candidate": "paint_vspan viewport-cull glyph height", "covered_by": 204, "reason": "#204 already flags GlyphBox.h always 0 breaking the viewport cull (text straddling top edge loses ink while scrolling) — exact same mechanism in the new v0.0.19 cull." },
+    { "candidate": "poll() sets layout_dirty=true unconditionally invalidating the cache on empty wakes", "covered_by": 22, "reason": "Already documented in #22's 2026-08-02 enrichment comment ('New wrinkle from the fix itself')." },
+    { "candidate": "per-frame collect_computed + set_geometry/set_computed_styles push into JS ungated by dirty flag", "covered_by": 22, "reason": "Already documented in #22's 2026-08-02 enrichment comment ('Still unfixed — the JS push half')." },
+    { "candidate": "handle_fetch → reconcile_realm full DOM serialize + full restyle per fetch resolution (no mutation tracking)", "covered_by": 195, "reason": "Same root cause as #195 (no mutation tracking → full serialize+rebuild+restyle); different trigger, not a distinct root." },
+    { "candidate": "MAX_TABLE_NESTING cap bypassable via intervening formatting context (Ctx::sub resets table_depth to 0)", "covered_by": 220, "reason": "#220 captures this exact v0.0.18 bypass." },
+    { "candidate": "negative-z interactive elements' clicks vs paint order", "covered_by": 232, "reason": "#232 covers hit-testing ignoring paint order for positioned layers; negative-z is the same root cause." },
+    { "candidate": "per-frame display-list deep clone x2 + translate + rescan + framebuffer allocs on scroll", "covered_by": 207, "reason": "#207 covers the surviving paint-side per-frame cost." },
+    { "candidate": "glyph bitmap cache clears wholesale at 4 MiB / HintingInstance cache unbounded by author font-size", "covered_by": "234, 205", "reason": "Both the v0.0.16 GlyphCache wholesale-clear and the per-(face,px) hinter cache are already filed." },
+    { "candidate": "synchronous image decode on UI thread in handle_subresource", "covered_by": 211, "reason": "#211 covers UI-thread subresource image decode." },
+    { "candidate": "web-platform epic #40-#48 realm isolation", "covered_by": "40-48", "reason": "Roadmap, not a bug; #48 (per-context realm isolation) is a distinct forward-looking scope from #241's same-head navigation reset gap." }
   ],
-  "no_findings_areas": [
-    "cerberus-crypto / cerberus-crypto-rustcrypto: correct AEAD/KDF usage, proper zeroize + redacted Debug",
-    "cerberus-tls-rustls: correct rustls + bundled roots, no type leaks",
-    "cerberus-js-dom JSON/storage/cookie shims: careful parsing, run-scoped, isolation holds for the single-window path",
-    "cerberus-shell / cerberus-shell-winit / cerberus-headless / cerberus-sysmem: plumbing is sound, single Windows unsafe FFI is bounded and documented"
+  "areas_checked_clean_or_already_filed": [
+    "run <url> arg parsing (run_target_url): value_flags list covers all value-taking cmd_run flags; no positional misparse",
+    "is_loopback_http: only gates https-upgrade (Chrome-parity), no new SSRF surface; redirect SSRF remains #32",
+    "build.rs 8 MiB Windows stack: removes a platform inconsistency (matches Linux/macOS), not a magic-number nudge; team documented rationale",
+    "timings.rs: begin_navigation clears rows per page; no unbounded growth",
+    "css light-dark()/var(): depth caps present (16/32); output-size billion-laughs is #237, recursion is #151/#177"
   ],
-  "overall_health": "Good and improving. This run reconciled 4 stale-but-fixed issues and 2 stale/superseded PRs, fixed 5 open low/medium correctness and secret-hygiene issues with tests, and surfaced one critical (JS sandboxing) and one high (mirror farbling gap) finding that should be prioritized next — both concrete, verified bugs rather than roadmap items."
+  "overall_health": "Healthy and heavily audited. The P1/perf surface is densely catalogued by prior runs (#170-#237), so most obvious inefficiencies are already filed; this run's deep-dive on the code churned since 2026-07-01 (v0.0.17-0.0.19 + PR #203) confirmed those fixes are sound and surfaced one genuinely-new, unfiled bug: the JS realm's event-loop task queue (and other prelude host state) is never reset on same-head navigation, leaking a previous page's timers into the next page — both a correctness/privacy issue (ghost timers) and a memory-growth-across-navigations leak in the memory-first product. Filed as #241 (high). No enrichments needed (relevant prior issues already carry the detail); several plausible symptoms were correctly reconciled to existing issues rather than re-filed."
 }
