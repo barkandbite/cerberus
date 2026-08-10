@@ -77,5 +77,15 @@
     "cerberus-js-dom JSON/storage/cookie shims: careful parsing, run-scoped, isolation holds for the single-window path",
     "cerberus-shell / cerberus-shell-winit / cerberus-headless / cerberus-sysmem: plumbing is sound, single Windows unsafe FFI is bounded and documented"
   ],
+  "fix_run_2026-08-10": {
+    "agent": "daily-code-fix (issue-resolution)",
+    "statuses": [
+      {"issue": 68, "status": "obsolete", "reason": "closed on GitHub before this run — fixed since the 2026-07-01 review"},
+      {"issue": 69, "status": "obsolete", "reason": "closed on GitHub before this run"},
+      {"issue": 70, "status": "obsolete", "reason": "closed on GitHub before this run"},
+      {"issue": 71, "status": "obsolete", "reason": "closed on GitHub before this run"}
+    ],
+    "note": "no open findings from this review's log remained; no code changed this run"
+  },
   "overall_health": "Good and improving. This run reconciled 4 stale-but-fixed issues and 2 stale/superseded PRs, fixed 5 open low/medium correctness and secret-hygiene issues with tests, and surfaced one critical (JS sandboxing) and one high (mirror farbling gap) finding that should be prioritized next — both concrete, verified bugs rather than roadmap items."
 }
