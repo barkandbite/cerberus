@@ -77,5 +77,52 @@
     "cerberus-js-dom JSON/storage/cookie shims: careful parsing, run-scoped, isolation holds for the single-window path",
     "cerberus-shell / cerberus-shell-winit / cerberus-headless / cerberus-sysmem: plumbing is sound, single Windows unsafe FFI is bounded and documented"
   ],
-  "overall_health": "Good and improving. This run reconciled 4 stale-but-fixed issues and 2 stale/superseded PRs, fixed 5 open low/medium correctness and secret-hygiene issues with tests, and surfaced one critical (JS sandboxing) and one high (mirror farbling gap) finding that should be prioritized next — both concrete, verified bugs rather than roadmap items."
+  "overall_health": "Good and improving. This run reconciled 4 stale-but-fixed issues and 2 stale/superseded PRs, fixed 5 open low/medium correctness and secret-hygiene issues with tests, and surfaced one critical (JS sandboxing) and one high (mirror farbling gap) finding that should be prioritized next — both concrete, verified bugs rather than roadmap items.",
+  "run_2026_08_11": {
+    "review_date": "2026-08-11",
+    "reviewer": "fleet-worker",
+    "focus_band": "P1 Performance & efficiency (deep dive) + full breadth P0/P2-P4 sweep",
+    "categories_swept": ["P0 Security & runtime safety", "P1 Performance & efficiency", "P2 Structure & maintainability", "P3 Architecture", "P4 UX & observability"],
+    "corpus": {
+      "open_issues_seen": 91,
+      "closed_issues_seen": 37,
+      "notes": "Repo is exhaustively audited — 91 open issues, of which the vast majority of the P1 performance band is already captured (#170-#248: text/glyph/image caches, display-list O(N^2), nested flex/grid exponential, cascade/selector/parse costs, HttpCache/cookie/DNS growth, grid/calc/var DoS, connection reuse, header/select/link allocs). Web-platform epic #40-#48 confirmed roadmap (not filed against). Draft PR #53 not reviewed (branch-only per scope). Prior automated runs have already commented on the exact hot paths I re-traced."
+    },
+    "files_read_in_full": [
+      "cerberus-text/src/lib.rs", "cerberus-text/src/hinted.rs", "cerberus-shell-winit/src/lib.rs",
+      "cerberus-image/src/lib.rs", "cerberus-dns-doh/src/lib.rs", "cerberus-net/src/dns.rs",
+      "cerberus-net/src/engine.rs (hot paths)", "cerberus-net/src/http1.rs (read/complete paths)",
+      "cerberus-js-quickjs/src/lib.rs", "cerberus-app/src/main.rs",
+      "cerberus-app/src/lib.rs (render_frame/poll/pointer_down/handlers/restyle/subresource/loader)",
+      "cerberus-headless/src/encode.rs", "cerberus-autofill/src/lib.rs", "cerberus-storage/src/vault.rs",
+      "cerberus-storage/src/cookie.rs", "cerberus-js-dom/src/json.rs", "cerberus-js-dom/src/lib.rs (setters/serialize)",
+      "cerberus-taffy/src/engine.rs", "cerberus-mirror/src/group.rs", "cerberus-farbling/src/lib.rs",
+      "cerberus-dom/src/lib.rs (parser/entities)", "cerberus-css/src/lib.rs (cascade/var/resolve paths)"
+    ],
+    "findings": [],
+    "dispositions": {
+      "filed": [],
+      "enriched": [],
+      "duplicate_skipped": [
+        "Per-frame collect_computed + set_geometry + set_computed_styles push into JS on every scripted-page redraw (incl. scroll) — already captured by #22's 2026-08-02 enrichment comment (fingerprint collect_computed-per-frame-ungated), including the poll() unconditional layout_dirty and chrome-input layout_dirty facets (#22 2026-08-10 comment).",
+        "DoH resolve() thread::sleep retry backoff runs on a network worker thread (not the interactive UI thread) and is bounded (3 attempts, <=450ms) — per-worker separate CachingResolver + no single-flight already tracked by #184; not a new interactive-path blocking issue.",
+        "decode_entities O(n^2) find(';') scan — #229 (still accurate/open).",
+        "Unbounded HintingInstance cache + wholesale-clear glyph bitmap cache — #205 / #234.",
+        "Author CSS re-collect+re-parse per restyle (incl. page_font_families double-parse) — #172.",
+        "MirrorGroup ActionLog unbounded growth + O(N*L) focus-sweep catch-up — #257 / #215."
+      ]
+    },
+    "no_findings_areas": [
+      "cerberus-image: header-precheck pixel guard + SVG byte-ceiling guard both correct; demultiply straight-alpha correct.",
+      "cerberus-dns-doh + cerberus-net/dns.rs: DoH retry classification sound; CachingResolver TTL+bounded+tested.",
+      "cerberus-headless/encode.rs: hand-rolled PNG/PDF stored-deflate, round-trips through the real decoder in tests.",
+      "cerberus-autofill: origin-bound secret gating (#12) intact; secrets zeroized + Debug-redacted.",
+      "cerberus-storage/vault.rs + cookie.rs: random-nonce AEAD, AAD-bound slots, careful Set-Cookie parse (prefixes/SameSite/public-suffix probe).",
+      "cerberus-js-dom/json.rs: bounded-input recursive-descent parser (serialize_dom input bounded by the DOM depth cap #224); surrogate handling correct.",
+      "cerberus-js-quickjs: memory/stack/interrupt limits (#68) present and tested.",
+      "cerberus-farbling: per-head seed keying present (the site-independence/persistence critique is already #255)."
+    ],
+    "fingerprints_authored": [],
+    "overall_health": "Excellent and thoroughly audited. This P1-focused pass found NO un-filed issues of engineering merit — the performance band and the broad P0/P2-P4 sweep both map entirely onto existing open issues, and the single deep-traced candidate (per-frame computed-style/geometry push) is already an enrichment on #22. No new issues filed, no enrichments needed (existing comments already carry the detail), nothing below-bar padded. Prioritization signal unchanged: the highest-value open items remain the security DoS caps (#151/#177/#220/#237), the exponential nested-layout (#170), and the connection-reuse gap (#210)."
+  }
 }
