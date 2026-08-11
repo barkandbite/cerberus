@@ -1,81 +1,86 @@
 {
-  "review_date": "2026-07-01",
+  "review_date": "2026-08-11",
   "repo": "barkandbite/cerberus",
   "reviewer": "fleet-worker",
-  "focus_band": "Full codebase pass: stale-issue reconciliation + under-audited-crate sweep + targeted fixes",
-  "categories_swept": ["P0 Security", "P1 Performance", "P2 Structure & maintainability", "P3 Architecture", "P4 UX", "stale PR/issue reconciliation"],
+  "focus_band": "P1 Performance deep-dive + churn-weighted P0 sweep",
+  "categories_swept": ["P1 Performance (deep)", "P0 Security (churn-weighted)", "P2 tests", "P3 architecture", "P4 UX"],
   "corpus": {
-    "open_issues_seen": 56,
-    "closed_issues_seen": 8,
-    "notes": "Verified 4 previously-open issues (#9 CSPRNG, #12 autofill origin binding, #13 HTTP body cap, #15 atomic_write race) were already fixed on main by commits abc9360/22e5465 but never closed; closed all four with evidence. Reconciled stale PRs: PR #33 was fully subsumed by PR #53 (confirmed via merge-base ancestor check) and closed; PR #63 (bookkeeping-only, this repo's prior review-state commit) was merged. New-issue sweep targeted crates the prior runs (#9-#62) covered less: cerberus-js-quickjs, cerberus-mirror, cerberus-consent, cerberus-identity, cerberus-crypto(-rustcrypto), cerberus-tls-rustls, cerberus-js-dom, cerberus-shell(-winit), cerberus-sysmem, cerberus-farbling, cerberus-dom, cerberus-types."
+    "open_issues_seen": 91,
+    "closed_issues_seen_last_30d": 1,
+    "notes": "Corpus is saturated: intermediate automated runs on 2026-07-05, 07-18, 08-02, 08-10 and early 08-11 filed #181-#257, covering most classic perf findings (shaping cache #246, image resample #248, glyph-cache thrash #234, display-list clones #207, paint clip #196, per-event full DOM serialize #195, ghost timers #241, HttpCache #221/#24/#25/#173, DNS worker caches #184, connection reuse #210, grid/table DoS #226/#227/#220, blit #214, JS budget #213, mirror #215/#235/#257, UA memo #254, farbling keying #255). #68-#71 from the 2026-07-01 run are closed. Churn since 07-01: v0.0.15-v0.0.19 + PR #203 (layout cache, glyph bitmap cache, viewport cull, table-nesting cap, negative z-index, Windows subsystem/stack, run <url>, loopback https exemption) — all already audited by the interleaved runs; this run therefore dug into mechanisms rather than files."
   },
   "findings": [
     {
-      "issue": 68,
-      "disposition": "NEW",
-      "severity": "critical",
-      "category": "Security",
-      "title": "QuickJS runtime has no memory limit, interrupt handler, or stack cap — a single script can hang or OOM the entire browser",
-      "primary_file": "crates/cerberus-js-quickjs/src/lib.rs",
-      "fingerprint": "cerberus|crates/cerberus-js-quickjs/src/lib.rs|quickjs-no-runtime-limits"
-    },
-    {
-      "issue": 69,
-      "disposition": "NEW",
-      "severity": "high",
-      "category": "Architecture",
-      "title": "Mirror-group windows never get the farbling prologue — identities are trivially correlatable in mirror mode",
-      "primary_file": "crates/cerberus-mirror/src/group.rs",
-      "fingerprint": "cerberus|crates/cerberus-mirror/src/group.rs|mirror-no-farbling-injection"
-    },
-    {
-      "issue": 70,
+      "issue": 260,
       "disposition": "NEW",
       "severity": "medium",
-      "category": "maintainability",
-      "title": "is_public_suffix returns true for every single-label host (operator-precedence bug), breaking cookies on localhost/intranet names",
-      "primary_file": "crates/cerberus-consent/src/psl.rs",
-      "fingerprint": "cerberus|crates/cerberus-consent/src/psl.rs|is_public_suffix-precedence-bug"
+      "category": "performance",
+      "title": "open_transport tries only the first resolved address — no fallback across A records; dead first record = 15 s stall then hard failure",
+      "primary_file": "crates/cerberus-net/src/engine.rs",
+      "fingerprint": "cerberus|crates/cerberus-net/src/engine.rs|open-transport-first-address-only"
     },
     {
-      "issue": 71,
+      "issue": 261,
+      "disposition": "NEW",
+      "severity": "medium",
+      "category": "Architecture",
+      "title": "Cache-hit navigations hardcode DEFAULT_USER_AGENT — navigator.userAgent flips identity vs the escalated UA that fetched the cached body",
+      "primary_file": "crates/cerberus-app/src/lib.rs",
+      "fingerprint": "cerberus|crates/cerberus-app/src/lib.rs|cache-hit-default-ua-incoherence"
+    },
+    {
+      "issue": 262,
       "disposition": "NEW",
       "severity": "low",
-      "category": "maintainability",
-      "title": "Consent rule serialization has no escaping — a whitespace-containing site/host corrupts the persisted rule format",
-      "primary_file": "crates/cerberus-consent/src/lib.rs",
-      "fingerprint": "cerberus|crates/cerberus-consent/src/lib.rs|consent-rule-serialize-no-escaping"
+      "category": "performance",
+      "title": "No supersede gate on Done::Sub — a previous page's in-flight images are decoded on the UI thread and applied to the current page after navigation",
+      "primary_file": "crates/cerberus-app/src/lib.rs",
+      "fingerprint": "cerberus|crates/cerberus-app/src/lib.rs|done-sub-no-supersede-gate"
+    },
+    {
+      "issue": 263,
+      "disposition": "NEW",
+      "severity": "low",
+      "category": "ux",
+      "title": "run --mirror <url> silently ignores the URL (new initial-page argument wired only to the single-window path)",
+      "primary_file": "crates/cerberus-app/src/main.rs",
+      "fingerprint": "cerberus|crates/cerberus-app/src/main.rs|run-mirror-ignores-url"
     }
   ],
-  "fixed_this_run": [
-    { "issue": 62, "summary": "combine_pos same-axis keyword pairs now return None instead of misparsing to a bogus 2-D point" },
-    { "issue": 35, "summary": "select_srcset now tokenizes per the WHATWG srcset grammar; commas inside candidate URLs no longer shear candidates" },
-    { "issue": 37, "summary": "background shorthand now resets background-position/background-size to their initial values before applying parsed geometry" },
-    { "issue": 17, "summary": "ProfileFillProvider's decrypted profile map is now clearable, and MirrorShell::lock_vault() clears it together with locking the underlying vault, so no live structure holds decrypted secrets past a lock" },
-    { "issue": 30, "summary": "vault_input and the CLI passphrase String are now actually zeroize()d (not just .clear()ed) on every reset path" }
-  ],
-  "closed_stale": [
-    { "issue": 9, "reason": "CSPRNG fail-closed fix (abc9360) already on main; fallback removed" },
-    { "issue": 12, "reason": "origin-bound autofill fix (abc9360) already on main" },
-    { "issue": 13, "reason": "HTTP response size cap (22e5465) already on main" },
-    { "issue": 15, "reason": "atomic_write unique-tmp-name fix (abc9360) already on main" }
-  ],
-  "stale_prs_reconciled": [
-    { "pr": 33, "action": "closed", "reason": "head commit is an ancestor of PR #53's branch; fully superseded, no changes lost" },
-    { "pr": 63, "action": "merged", "reason": "bookkeeping-only (.reviews/STATE.json), zero code changes, no CI gate on this repo" },
-    { "pr": 53, "action": "left open", "reason": "large in-progress draft (17.7k+ additions, 129 files); out of scope for this pass, needs dedicated review" }
-  ],
-  "duplicates_skipped": [
-    "web-platform epic phases #40-#48 (roadmap, not bugs)",
-    "#49 eTLD+1 OnceLock fail-open (distinct from #70's is_public_suffix precedence bug)",
-    "#50 deeply nested HTML stack-overflow (distinct from #68's QuickJS runtime limits)",
-    "#29 vault passphrase env var (distinct egress-channel issue from #30's in-memory zeroize gap, left open — not in this session's fix scope)"
+  "duplicates_skipped_silently": [
+    "per-frame collect_computed/set_computed_styles push into QuickJS — already enriched on #22 (comment 2026-08-02)",
+    "chrome-only input invalidating the layout cache — already enriched on #22 (comment 2026-08-10)",
+    "StyledNode tag+attrs clones per restyle — inside #26's stated scope",
+    "viewport-cull Glyphs vspan always 0 (GlyphBox.h) — #204",
+    "glyph-cache wholesale clear thrash — #234; HintingInstance growth — #205",
+    "display list deep-cloned twice + two framebuffers per frame + content_height rescan — #207",
+    "draw_image per-pixel resample per frame — #248; paint clip pre-intersection — #196; blit per-pixel — #214",
+    "sync image decode in poll() — #211 (the stale-arrival gate filed separately as #262 is a distinct root cause)",
+    "author CSS re-parse per restyle — #172; cascade O(n*m) — #21; SiblingRef churn — #26",
+    "mirror re-cascade per redraw — #215 + #22 comment; mirror scroll gap — #235; ActionLog growth — #257",
+    "table-nesting cap bypass via Ctx::sub — #220",
+    "UA ladder POST re-send — #216; UA memo cross-identity — #254"
   ],
   "no_findings_areas": [
-    "cerberus-crypto / cerberus-crypto-rustcrypto: correct AEAD/KDF usage, proper zeroize + redacted Debug",
-    "cerberus-tls-rustls: correct rustls + bundled roots, no type leaks",
-    "cerberus-js-dom JSON/storage/cookie shims: careful parsing, run-scoped, isolation holds for the single-window path",
-    "cerberus-shell / cerberus-shell-winit / cerberus-headless / cerberus-sysmem: plumbing is sound, single Windows unsafe FFI is bounded and documented"
+    "cerberus-image: decode ceilings (pixel precheck, SVG byte cap) are sound; gzip/deflate + chunked handled in http1",
+    "PR #203 churn: is_loopback_http parsing correct (look-alike hosts rejected, tested); build.rs PE stack reserve approach sound; run_target_url value-flag list matches cmd_run's actual flags",
+    "cerberus-js-dom json.rs recursive parser has no depth cap, but all wire inputs are flat by construction (nodes array + scalar fields) — not attacker-nestable today; worth a cap only if the wire format ever nests",
+    "cerberus-js-quickjs limits (memory/interrupt/stack) present and tested; identity/headless/farbling small crates re-checked clean"
   ],
-  "overall_health": "Good and improving. This run reconciled 4 stale-but-fixed issues and 2 stale/superseded PRs, fixed 5 open low/medium correctness and secret-hygiene issues with tests, and surfaced one critical (JS sandboxing) and one high (mirror farbling gap) finding that should be prioritized next — both concrete, verified bugs rather than roadmap items."
+  "overall_health": "Mature and heavily audited: five automated review passes since 2026-07-01 give near-saturated coverage; genuinely new findings now come from cross-cutting mechanisms (address fallback, supersede gating, cache/UA coherence) rather than hot-loop scans. The dominant open risks remain the known P1 cluster (#195 full-DOM serialize per event, #246 no shaping cache, #210 no connection reuse, #170 exponential nested flex/grid) and the coherence/security cluster (#254/#255/#237/#220).",
+  "previous_runs": [
+    {
+      "review_date": "2026-07-01",
+      "focus_band": "Full codebase pass: stale-issue reconciliation + under-audited-crate sweep + targeted fixes",
+      "findings": [
+        {"issue": 68, "disposition": "NEW", "severity": "critical", "fingerprint": "cerberus|crates/cerberus-js-quickjs/src/lib.rs|quickjs-no-runtime-limits", "status_note": "closed since (limits shipped: deadline interrupt, stack cap, tests)"},
+        {"issue": 69, "disposition": "NEW", "severity": "high", "fingerprint": "cerberus|crates/cerberus-mirror/src/group.rs|mirror-no-farbling-injection", "status_note": "closed since (mirror_group_from_heads builds per-head farbling prologue)"},
+        {"issue": 70, "disposition": "NEW", "severity": "medium", "fingerprint": "cerberus|crates/cerberus-consent/src/psl.rs|is_public_suffix-precedence-bug", "status_note": "closed since"},
+        {"issue": 71, "disposition": "NEW", "severity": "low", "fingerprint": "cerberus|crates/cerberus-consent/src/lib.rs|consent-rule-serialize-no-escaping", "status_note": "closed since"}
+      ],
+      "fixed_that_run": [62, 35, 37, 17, 30],
+      "closed_stale": [9, 12, 13, 15],
+      "stale_prs_reconciled": [{"pr": 33, "action": "closed"}, {"pr": 63, "action": "merged"}, {"pr": 53, "action": "left open, later closed by 33eb9d1"}]
+    }
+  ]
 }
