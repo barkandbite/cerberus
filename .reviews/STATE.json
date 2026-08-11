@@ -1,81 +1,102 @@
 {
-  "review_date": "2026-07-01",
+  "review_date": "2026-08-11",
   "repo": "barkandbite/cerberus",
   "reviewer": "fleet-worker",
-  "focus_band": "Full codebase pass: stale-issue reconciliation + under-audited-crate sweep + targeted fixes",
-  "categories_swept": ["P0 Security", "P1 Performance", "P2 Structure & maintainability", "P3 Architecture", "P4 UX", "stale PR/issue reconciliation"],
+  "focus_band": "P1 Performance & efficiency + P3 Architecture, with mandatory P0 sweep over churn since 2026-07-01 (v0.0.14..v0.0.19 + a2b1c97)",
+  "categories_swept": ["P0 Security (churn sweep)", "P1 Performance", "P3 Architecture", "prior-finding status check (#68-#71)"],
   "corpus": {
-    "open_issues_seen": 56,
-    "closed_issues_seen": 8,
-    "notes": "Verified 4 previously-open issues (#9 CSPRNG, #12 autofill origin binding, #13 HTTP body cap, #15 atomic_write race) were already fixed on main by commits abc9360/22e5465 but never closed; closed all four with evidence. Reconciled stale PRs: PR #33 was fully subsumed by PR #53 (confirmed via merge-base ancestor check) and closed; PR #63 (bookkeeping-only, this repo's prior review-state commit) was merged. New-issue sweep targeted crates the prior runs (#9-#62) covered less: cerberus-js-quickjs, cerberus-mirror, cerberus-consent, cerberus-identity, cerberus-crypto(-rustcrypto), cerberus-tls-rustls, cerberus-js-dom, cerberus-shell(-winit), cerberus-sysmem, cerberus-farbling, cerberus-dom, cerberus-types."
+    "open_issues_seen": 87,
+    "closed_issues_seen_since_2026_07_11": 1,
+    "notes": "Corpus is unusually dense: interleaved fleet runs (2026-07-11..2026-08-10) filed #150-#250 covering most of the v0.0.14-v0.0.19 churn (e.g. #213 v0.0.15 JS-budget gaps, #234 v0.0.16 glyph-cache thrash, #220 v0.0.18 table-cap bypass, #207/#214 scroll/blit costs, #246/#248 shaping/image caches, #204 GlyphBox.h cull interaction). Two of this session's initial candidates (poll()'s unconditional layout_dirty invalidation; the per-frame collect_computed/set_computed_styles JS push) were found already documented in #22's 2026-08-02 and 2026-08-10 follow-up comments and were skipped as duplicates. The a2b1c97 8 MiB Windows stack fix was already reconciled onto #224 by the 2026-08-10 run."
+  },
+  "prior_finding_status": {
+    "68": "closed 2026-07-01; fix verified live in code: QuickJsEngine::with_limits sets set_memory_limit(192 MiB), set_max_stack_size(256 KiB), and a deadline interrupt handler (crates/cerberus-js-quickjs/src/lib.rs:249,306-311)",
+    "69": "closed 2026-07-01; fix verified live: MirrorInstance carries farbling_prologue, injected in MirrorGroup::catch_up before page scripts (crates/cerberus-mirror/src/group.rs:299-302)",
+    "70": "closed; fix verified: is_public_suffix has correct precedence + bare-intranet tests (crates/cerberus-consent/src/psl.rs)",
+    "71": "closed; fix verified: consent rule fields percent-escaped via escape_field/unescape_field (crates/cerberus-consent/src/lib.rs:61-111)"
   },
   "findings": [
     {
-      "issue": 68,
-      "disposition": "NEW",
-      "severity": "critical",
-      "category": "Security",
-      "title": "QuickJS runtime has no memory limit, interrupt handler, or stack cap — a single script can hang or OOM the entire browser",
-      "primary_file": "crates/cerberus-js-quickjs/src/lib.rs",
-      "fingerprint": "cerberus|crates/cerberus-js-quickjs/src/lib.rs|quickjs-no-runtime-limits"
-    },
-    {
-      "issue": 69,
+      "id": "CERBERUS-20260811-001",
+      "issue": 254,
       "disposition": "NEW",
       "severity": "high",
       "category": "Architecture",
-      "title": "Mirror-group windows never get the farbling prologue — identities are trivially correlatable in mirror mode",
-      "primary_file": "crates/cerberus-mirror/src/group.rs",
-      "fingerprint": "cerberus|crates/cerberus-mirror/src/group.rs|mirror-no-farbling-injection"
+      "title": "UA-ladder memo is engine-global and keyed by host only — cross-identity correlation oracle (defeats per-instance proxy isolation; mirror UA never refreshed)",
+      "primary_file": "crates/cerberus-net/src/engine.rs",
+      "fingerprint": "cerberus|crates/cerberus-net/src/engine.rs|ua_memo: Mutex<HashMap<String, usize>>"
     },
     {
-      "issue": 70,
+      "id": "CERBERUS-20260811-002",
+      "issue": 255,
+      "disposition": "NEW",
+      "severity": "high",
+      "category": "Architecture",
+      "title": "Farbling noise keyed per head only — site-independent and session-persistent (seed in heads.txt), so the farbled surface is itself a stable cross-site/cross-session identifier",
+      "primary_file": "crates/cerberus-farbling/src/lib.rs",
+      "fingerprint": "cerberus|crates/cerberus-farbling/src/lib.rs|fn perturb(&self, channel: Channel, index: u64, value: u8)"
+    },
+    {
+      "id": "CERBERUS-20260811-003",
+      "issue": 256,
       "disposition": "NEW",
       "severity": "medium",
-      "category": "maintainability",
-      "title": "is_public_suffix returns true for every single-label host (operator-precedence bug), breaking cookies on localhost/intranet names",
-      "primary_file": "crates/cerberus-consent/src/psl.rs",
-      "fingerprint": "cerberus|crates/cerberus-consent/src/psl.rs|is_public_suffix-precedence-bug"
+      "category": "ux",
+      "title": "No charset handling: every HTML/CSS/fetch body decoded via String::from_utf8_lossy; Content-Type charset, meta charset, and BOM all ignored — legacy-encoded pages render as mojibake",
+      "primary_file": "crates/cerberus-app/src/lib.rs",
+      "fingerprint": "cerberus|crates/cerberus-app/src/lib.rs|self.set_document(parse_html(&String::from_utf8_lossy(body)));"
     },
     {
-      "issue": 71,
+      "id": "CERBERUS-20260811-004",
+      "issue": 257,
       "disposition": "NEW",
       "severity": "low",
-      "category": "maintainability",
-      "title": "Consent rule serialization has no escaping — a whitespace-containing site/host corrupts the persisted rule format",
-      "primary_file": "crates/cerberus-consent/src/lib.rs",
-      "fingerprint": "cerberus|crates/cerberus-consent/src/lib.rs|consent-rule-serialize-no-escaping"
+      "category": "performance",
+      "title": "MirrorGroup ActionLog grows unbounded; everything before the latest Navigate is retained but unreplayable dead state",
+      "primary_file": "crates/cerberus-mirror/src/group.rs",
+      "fingerprint": "cerberus|crates/cerberus-mirror/src/group.rs|let head = self.log.len();"
     }
   ],
-  "fixed_this_run": [
-    { "issue": 62, "summary": "combine_pos same-axis keyword pairs now return None instead of misparsing to a bogus 2-D point" },
-    { "issue": 35, "summary": "select_srcset now tokenizes per the WHATWG srcset grammar; commas inside candidate URLs no longer shear candidates" },
-    { "issue": 37, "summary": "background shorthand now resets background-position/background-size to their initial values before applying parsed geometry" },
-    { "issue": 17, "summary": "ProfileFillProvider's decrypted profile map is now clearable, and MirrorShell::lock_vault() clears it together with locking the underlying vault, so no live structure holds decrypted secrets past a lock" },
-    { "issue": 30, "summary": "vault_input and the CLI passphrase String are now actually zeroize()d (not just .clear()ed) on every reset path" }
-  ],
-  "closed_stale": [
-    { "issue": 9, "reason": "CSPRNG fail-closed fix (abc9360) already on main; fallback removed" },
-    { "issue": 12, "reason": "origin-bound autofill fix (abc9360) already on main" },
-    { "issue": 13, "reason": "HTTP response size cap (22e5465) already on main" },
-    { "issue": 15, "reason": "atomic_write unique-tmp-name fix (abc9360) already on main" }
-  ],
-  "stale_prs_reconciled": [
-    { "pr": 33, "action": "closed", "reason": "head commit is an ancestor of PR #53's branch; fully superseded, no changes lost" },
-    { "pr": 63, "action": "merged", "reason": "bookkeeping-only (.reviews/STATE.json), zero code changes, no CI gate on this repo" },
-    { "pr": 53, "action": "left open", "reason": "large in-progress draft (17.7k+ additions, 129 files); out of scope for this pass, needs dedicated review" }
-  ],
   "duplicates_skipped": [
-    "web-platform epic phases #40-#48 (roadmap, not bugs)",
-    "#49 eTLD+1 OnceLock fail-open (distinct from #70's is_public_suffix precedence bug)",
-    "#50 deeply nested HTML stack-overflow (distinct from #68's QuickJS runtime limits)",
-    "#29 vault passphrase env var (distinct egress-channel issue from #30's in-memory zeroize gap, left open — not in this session's fix scope)"
+    {
+      "candidate": "poll() sets layout_dirty=true unconditionally, invalidating the v0.0.15 layout cache on empty/no-visual-change wakes",
+      "covered_by": "#22 comment 2026-08-02 ('New wrinkle from the fix itself')"
+    },
+    {
+      "candidate": "per-frame collect_computed + set_geometry/set_computed_styles JS eval on every rendered frame including scroll-only frames",
+      "covered_by": "#22 comment 2026-08-02 ('Still unfixed — the JS push half')"
+    },
+    {
+      "candidate": "chrome-only input (URL bar typing, toolbar clicks) discards the layout cache",
+      "covered_by": "#22 comment 2026-08-10"
+    },
+    {
+      "candidate": "a2b1c97 8 MiB Windows stack changes #224's premise (bins-only linker arg, tests still 1 MiB)",
+      "covered_by": "#224 comment 2026-08-10"
+    },
+    {
+      "candidate": "viewport cull reads Glyphs height that TextEngine leaves 0",
+      "covered_by": "#204"
+    },
+    {
+      "candidate": "negative-z prepend memmoves the whole display list",
+      "covered_by": "#175 (same back-insert root-cause family)"
+    }
+  ],
+  "below_bar_not_filed": [
+    "is_loopback_http misses 0.0.0.0 and ::ffff:127.0.0.1 mapped forms (cosmetic; upgrade just fails one extra round-trip)",
+    "pump_fetches reads CERBERUS_TRACE env var per call (trivial)",
+    "toolbar/UI chrome re-shapes its text per frame (negligible next to #246's document-shaping cost)",
+    "DohResolver ignores answer TTLs (caching layer concern already framed by #184)",
+    "multi-window path handles Occluded(true) but not Occluded(false) redraw (platform-speculative)"
   ],
   "no_findings_areas": [
-    "cerberus-crypto / cerberus-crypto-rustcrypto: correct AEAD/KDF usage, proper zeroize + redacted Debug",
-    "cerberus-tls-rustls: correct rustls + bundled roots, no type leaks",
-    "cerberus-js-dom JSON/storage/cookie shims: careful parsing, run-scoped, isolation holds for the single-window path",
-    "cerberus-shell / cerberus-shell-winit / cerberus-headless / cerberus-sysmem: plumbing is sound, single Windows unsafe FFI is bounded and documented"
+    "cerberus-image: decode/pixel/SVG-byte ceilings all present and tested",
+    "cerberus-net decompress: gzip/deflate bombs capped during inflation (64 MiB), tested",
+    "cerberus-js-quickjs: #68 limits correctly implemented incl. fail-safe poisoned-lock interrupt",
+    "cerberus-text hinted.rs glyph cache: keying (face, glyph, px, subpixel bucket) is sound; the two real gaps (#234 cap thrash, #205 hinter-cache growth) already filed",
+    "v0.0.19 viewport cull: output-identical design verified, clip-stack preservation tested; its one real interaction (#204) already filed",
+    "a2b1c97 loopback https-upgrade exemption and run-URL arg parsing: correct, tested"
   ],
-  "overall_health": "Good and improving. This run reconciled 4 stale-but-fixed issues and 2 stale/superseded PRs, fixed 5 open low/medium correctness and secret-hygiene issues with tests, and surfaced one critical (JS sandboxing) and one high (mirror farbling gap) finding that should be prioritized next — both concrete, verified bugs rather than roadmap items."
+  "overall_health": "Good and actively converging: all four 2026-07-01 findings are verifiably fixed and closed, v0.0.15-v0.0.19 landed real hot-path wins (layout cache, glyph cache, viewport cull, Windows stack), and interleaved fleet runs have already mapped most per-frame perf debt (#170/#175/#195/#196/#207/#210/#246 remain the big open levers). This run's material new exposure is in the privacy model itself rather than performance: two HIGH architecture gaps (shared UA-ladder memo #254, site/session-independent farbling seed #255) both undermine the product's core cross-identity/cross-site unlinkability promise and deserve priority alongside the open perf epics; charset handling (#256) is the largest remaining everyday rendering-correctness gap."
 }
