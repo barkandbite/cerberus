@@ -1198,27 +1198,145 @@ fn unquote(s: &str) -> String {
     }
 }
 
-fn strip_comments(css: &str) -> String {
-    let mut out = String::with_capacity(css.len());
-    let mut rest = css;
-    while let Some(start) = rest.find("/*") {
-        out.push_str(&rest[..start]);
-        match rest[start + 2..].find("*/") {
-            Some(end) => rest = &rest[start + 2 + end + 2..],
-            None => {
-                rest = "";
-                break;
+/// What a scanned character is, as far as the delimiter scanners below care.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CssChar {
+    /// Real syntax — a delimiter here is structure.
+    Code,
+    /// Inside a string literal, or backslash-escaped.
+    Token,
+    /// Part of a `/* … */` comment, including both delimiters.
+    Comment,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ScanState {
+    Code,
+    /// Inside `"…"` / `'…'`, carrying the quote that closes it.
+    Str(char),
+    Comment,
+}
+
+/// A byte-wise CSS scanner that tells string literals and comments apart from
+/// syntax, so the delimiter scanners below don't mistake a `/*`, `{` or `}`
+/// *inside a value* (`content: "}"`) for structure — which silently discarded
+/// every rule after it.
+///
+/// Deliberately not a full tokenizer: it tracks exactly the two contexts in
+/// which a delimiter is not a delimiter, and nothing else.
+struct CssScanner {
+    state: ScanState,
+    /// The next character is backslash-escaped, so it is never structural and
+    /// never pairs with the character after it.
+    escaped: bool,
+    /// The previous character, for the two-character `/*` and `*/` pairs. Reset
+    /// to `\0` whenever it has been consumed as half of a pair, so `/*/` does
+    /// not close the comment it just opened.
+    prev: char,
+}
+
+impl CssScanner {
+    fn new() -> Self {
+        Self {
+            state: ScanState::Code,
+            escaped: false,
+            prev: '\0',
+        }
+    }
+
+    /// Classify the next character and advance the scan.
+    fn feed(&mut self, ch: char) -> CssChar {
+        let prev = std::mem::replace(&mut self.prev, ch);
+        if self.escaped {
+            self.escaped = false;
+            self.prev = '\0';
+            return match self.state {
+                ScanState::Comment => CssChar::Comment,
+                _ => CssChar::Token,
+            };
+        }
+        match self.state {
+            ScanState::Comment => {
+                if prev == '*' && ch == '/' {
+                    self.state = ScanState::Code;
+                    self.prev = '\0';
+                }
+                CssChar::Comment
+            }
+            ScanState::Str(quote) => {
+                if ch == '\\' {
+                    self.escaped = true;
+                } else if ch == quote || ch == '\n' {
+                    // An unescaped newline ends a bad string (CSS Syntax §4.3.4),
+                    // so one stray quote can't swallow the rest of the sheet.
+                    self.state = ScanState::Code;
+                }
+                CssChar::Token
+            }
+            ScanState::Code => {
+                if prev == '/' && ch == '*' {
+                    self.state = ScanState::Comment;
+                    self.prev = '\0';
+                    return CssChar::Comment;
+                }
+                match ch {
+                    '"' | '\'' => {
+                        self.state = ScanState::Str(ch);
+                        CssChar::Token
+                    }
+                    '\\' => {
+                        self.escaped = true;
+                        CssChar::Token
+                    }
+                    _ => CssChar::Code,
+                }
             }
         }
     }
-    out.push_str(rest);
+}
+
+fn strip_comments(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut scanner = CssScanner::new();
+    // Everything before `copied` is already in `out`; comments are skipped by
+    // advancing it past them rather than by copying character by character.
+    let mut copied = 0;
+    let mut in_comment = false;
+    for (i, ch) in css.char_indices() {
+        match (scanner.feed(ch), in_comment) {
+            // `i` is the `*` of the opening `/*`, so the comment starts one byte back.
+            (CssChar::Comment, false) => {
+                out.push_str(&css[copied..i - 1]);
+                in_comment = true;
+            }
+            (CssChar::Comment, true) => {}
+            // First character after the closing `*/`.
+            (_, true) => {
+                copied = i;
+                in_comment = false;
+            }
+            (_, false) => {}
+        }
+    }
+    // A comment left open at EOF consumes the rest of the sheet (CSS Syntax
+    // §4.3.2) — but now only a *genuine* one, not a `/*` inside a string.
+    if !in_comment {
+        out.push_str(&css[copied..]);
+    }
     out
 }
 
 /// Index of the `}` matching the `{` that precedes `s` (handles nesting).
+///
+/// Braces inside string literals and comments are not structure — see
+/// `CssScanner`.
 fn matching_brace(s: &str) -> Option<usize> {
     let mut depth = 0i32;
+    let mut scanner = CssScanner::new();
     for (i, ch) in s.char_indices() {
+        if scanner.feed(ch) != CssChar::Code {
+            continue;
+        }
         match ch {
             '{' => depth += 1,
             '}' if depth == 0 => return Some(i),
@@ -1685,6 +1803,79 @@ mod tests {
         // Negation: `not print` matches a screen; `not screen` does not.
         assert!(applies("@media not print { a { color: red } }"));
         assert!(!applies("@media not screen { a { color: red } }"));
+    }
+
+    #[test]
+    fn comment_open_inside_a_string_does_not_eat_the_stylesheet() {
+        // Regression: `strip_comments` scanned for `/*` with no notion of string
+        // literals, so the one inside `content` started a comment that never
+        // closed — `rest = ""` discarded every rule after it, silently.
+        let sheet = parse_stylesheet(r#".a { content: "/*"; } .b { color: red; }"#);
+        assert_eq!(sheet.rules.len(), 2);
+        assert_eq!(sheet.rules[1].selectors[0].specificity(), (0, 1, 0));
+        // With a later `*/` in the sheet the damage used to be bounded but
+        // arbitrary: everything between the two was deleted.
+        let sheet =
+            parse_stylesheet(r#".a { content: "/*"; } .b { content: "*/"; } .c { color: red }"#);
+        assert_eq!(sheet.rules.len(), 3);
+    }
+
+    #[test]
+    fn braces_inside_a_string_do_not_open_or_close_a_rule() {
+        // Regression: `matching_brace` counted the `}` inside the string, ending
+        // the block early and re-entering the remainder as top-level CSS.
+        let sheet = parse_stylesheet(r#".a { content: "}" } .b { color: red }"#);
+        assert_eq!(sheet.rules.len(), 2);
+        assert_eq!(sheet.rules[1].selectors[0].specificity(), (0, 1, 0));
+        // The mirror case: `{` used to raise the depth, so the rule swallowed the
+        // next rule's closing brace.
+        let sheet = parse_stylesheet(r#".a { content: "{" } .b { color: red }"#);
+        assert_eq!(sheet.rules.len(), 2);
+        // Escaped quotes keep the string open across a brace.
+        let sheet = parse_stylesheet(r#".a { content: "\"}" } .b { color: red }"#);
+        assert_eq!(sheet.rules.len(), 2);
+        // Single quotes behave the same, and a `"` inside them is just a character.
+        let sheet = parse_stylesheet(r#".a { content: '"}' } .b { color: red }"#);
+        assert_eq!(sheet.rules.len(), 2);
+    }
+
+    #[test]
+    fn real_comments_are_still_stripped_including_quotes_and_braces() {
+        // The scanner must not treat an apostrophe *inside a comment* as opening
+        // a string — that would swallow the rest of the sheet the other way.
+        let sheet = parse_stylesheet("/* it's a } brace */ .a { color: red } .b { color: blue }");
+        assert_eq!(sheet.rules.len(), 2);
+        // A comment between and inside rules still disappears.
+        let sheet = parse_stylesheet(".a { /* c */ color: red } /* c */ .b { color: blue }");
+        assert_eq!(sheet.rules.len(), 2);
+        // `/*/` does not close the comment it just opened.
+        let sheet = parse_stylesheet("/*/ .a { color: red } */ .b { color: blue }");
+        assert_eq!(sheet.rules.len(), 1);
+        // A genuinely unterminated comment still consumes the rest (CSS Syntax §4.3.2).
+        let sheet = parse_stylesheet(".a { color: red } /* .b { color: blue }");
+        assert_eq!(sheet.rules.len(), 1);
+    }
+
+    #[test]
+    fn a_string_brace_inside_an_at_rule_does_not_split_the_block() {
+        // `matching_brace` also finds `@media` / `@supports` block ends, so the
+        // same confusion could swallow or split a whole at-rule block.
+        let sheet = parse_stylesheet(r#"@media screen { .a { content: "}" } } .b { color: red }"#);
+        assert_eq!(sheet.rules.len(), 2);
+        // The declaration keeps the whole string, and the media block still ends
+        // where it should — the trailing rule is a clean `.b`, not a `} .b`
+        // fragment re-entered as top-level CSS.
+        assert_eq!(sheet.rules[0].declarations[0].0, "content");
+        assert_eq!(sheet.rules[0].declarations[0].1, r#""}""#);
+        assert!(sheet.rules[0].media.is_some());
+        assert_eq!(sheet.rules[1].selectors[0].specificity(), (0, 1, 0));
+        assert!(sheet.rules[1].media.is_none());
+        assert_eq!(sheet.rules[1].declarations[0].1, "red");
+        // An unescaped newline ends a bad string, so one stray quote can't eat
+        // the rest of the sheet.
+        let sheet = parse_stylesheet(".a { content: \"oops\n } .b { color: red }");
+        assert_eq!(sheet.rules.len(), 2);
+        assert_eq!(sheet.rules[1].selectors[0].specificity(), (0, 1, 0));
     }
 
     #[test]
