@@ -77,5 +77,44 @@
     "cerberus-js-dom JSON/storage/cookie shims: careful parsing, run-scoped, isolation holds for the single-window path",
     "cerberus-shell / cerberus-shell-winit / cerberus-headless / cerberus-sysmem: plumbing is sound, single Windows unsafe FFI is bounded and documented"
   ],
-  "overall_health": "Good and improving. This run reconciled 4 stale-but-fixed issues and 2 stale/superseded PRs, fixed 5 open low/medium correctness and secret-hygiene issues with tests, and surfaced one critical (JS sandboxing) and one high (mirror farbling gap) finding that should be prioritized next — both concrete, verified bugs rather than roadmap items."
+  "overall_health": "Good and improving. This run reconciled 4 stale-but-fixed issues and 2 stale/superseded PRs, fixed 5 open low/medium correctness and secret-hygiene issues with tests, and surfaced one critical (JS sandboxing) and one high (mirror farbling gap) finding that should be prioritized next — both concrete, verified bugs rather than roadmap items.",
+  "fix_agent_state_2026-08-14": {
+    "agent": "daily-code-fix (issue-resolution)",
+    "note": "This file on main is still the 2026-07-01 review; its own findings #68-#71 are all closed upstream (see PR #219). The live findings are the 2026-08-14 set (#321-#324), whose STATE.json is itself sitting unmerged in PR #325. Statuses for that set are recorded here rather than in a separate bookkeeping PR, because ~22 unmerged review-state PRs are already open on this repo and adding another would deepen the problem it documents.",
+    "statuses": [
+      {
+        "issue": 321,
+        "id": "CERBERUS-20260814-101",
+        "status": "blocked",
+        "reason": "Superseded by open draft PR #239 (2026-08-05), which indexes rules by key selector AND builds a parallel ::before/::after index — a superset of this finding's Option B, in the same functions. Implementing #321 separately would conflict with #239 and duplicate its work. Unblock by merging or closing #239."
+      },
+      {
+        "issue": 322,
+        "id": "CERBERUS-20260814-102",
+        "status": "needs_human",
+        "reason": "Filed as fix_complexity: needs-human. The work order's own Step 1 says do NOT move MAX_JS_HEAP_BYTES before a gate exists that can observe the JS heap, and the choice between ceiling-as-budget (rejects heavy pages) and ceiling-as-backstop (documents a deliberate 3x gap) is a product decision, not an implementation one. A person must pick the reading first."
+      },
+      {
+        "issue": 323,
+        "id": "CERBERUS-20260814-103",
+        "status": "open",
+        "reason": "fix_complexity: involved, ~8h — a new bench harness (steady-state frame, interaction, repeat-restyle stages plus a counter-based assertion mechanism). Deferred to a dedicated run rather than started and left half-built; the per-run limit and the leave-it-compiling rule both argue against opening it alongside the #324 fix."
+      },
+      {
+        "issue": 324,
+        "id": "CERBERUS-20260814-104",
+        "status": "fixed",
+        "commit": "CSS scanners made string-aware via a shared CssScanner",
+        "verified": "4 new regression tests (3 fail against the previous scanners); cargo test --workspace --locked green; clippy --all-targets under RUSTFLAGS=-D warnings clean; fmt clean; headless render unchanged."
+      }
+    ],
+    "consolidation_needed": {
+      "summary": "26 PRs are open on this repo. ~22 are bookkeeping-only review-state commits from prior scheduled runs (one per run, all rewriting the same .reviews/STATE.json), and 2 are unreviewed code PRs from 2026-08-05. The same pathology is recorded in halcyon (12 duplicate fix PRs) and superpawsition (11). Human action: merge one review-state PR (newest: #325) and close the rest, then triage the code PRs #239 and #240.",
+      "bookkeeping_prs": [325, 310, 306, 296, 292, 284, 264, 259, 258, 253, 252, 251, 247, 242, 238, 236, 233, 230, 228, 222, 219, 218, 212, 209],
+      "code_prs_awaiting_review": [239, 240]
+    },
+    "candidates_for_next_review": [
+      "extract_font_face_families splits an @font-face body on ';' and parse_declaration_block splits declarations with the same string-blind scanning that #324 fixed in strip_comments/matching_brace — a `font-family: \"a;b\"` or a semicolon inside any quoted value would still mis-split. Out of scope for #324 (which scoped the two delimiter scanners); flagged here as a new finding for the review agent rather than fixed opportunistically."
+    ]
+  }
 }
