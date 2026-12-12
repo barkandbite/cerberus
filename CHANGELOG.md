@@ -5,6 +5,11 @@ browser is pre-1.0; this is the first tagged preview.
 
 ## [Unreleased]
 
+## [0.0.20] - 2026-12-12
+
+Windows polish + a command-line entry point, bundling the work merged since
+v0.0.19.
+
 ### Added
 - **Open a page from the command line: `cerberus-app run <url>`** (or
   `run --url <url>`). Without one, `run` opens the built-in home page as before.
